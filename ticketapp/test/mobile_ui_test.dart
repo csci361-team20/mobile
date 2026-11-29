@@ -94,12 +94,197 @@ void main() {
       await tester.tap(find.text('Real managed event'));
       await tester.pumpAndSettle();
       expect(find.text('Cancel event'), findsNothing);
+      expect(find.text('Event team'), findsOneWidget);
       await tester.tap(find.text('Publish'));
       await tester.pumpAndSettle();
       expect(calls, contains('POST /api/v1/events/$eventId/publish'));
       expect(find.text('Unpublish'), findsOneWidget);
     },
   );
+
+  testWidgets('owner adds and removes a QR checker from a managed event', (
+    tester,
+  ) async {
+    const eventId = '287ba5f0-41da-45f8-8b87-7d22e9983d23';
+    const staffPath = '/api/v1/events/$eventId/staff';
+    const checkerId = '684f65eb-fcdf-4dae-8935-8db6b76b7cf9';
+    const checkerEmail = 'door@example.com';
+    final event = {
+      'id': eventId,
+      'title': 'Door team event',
+      'status': 'cancelled',
+      'lifecycle': 'cancelled',
+      'my_role': 'owner',
+      'capacity': 100,
+    };
+    final owner = {
+      'id': 'fbab6a5f-8089-4c71-a7c6-38c020a725b4',
+      'event_id': eventId,
+      'user_id': '62a6246c-cef9-490e-a2cd-2c6d5d10e3b3',
+      'full_name': 'Event Owner',
+      'email': 'owner@example.com',
+      'role': 'owner',
+    };
+    final checker = {
+      'id': '60eaf6bd-7257-4f7a-9ba7-f08aef208742',
+      'event_id': eventId,
+      'user_id': checkerId,
+      'full_name': 'Door Checker',
+      'email': checkerEmail,
+      'role': 'checkin_staff',
+    };
+    final team = [owner];
+    final mutations = <String>[];
+    transport = MockClient((request) async {
+      final path = request.url.path;
+      if (request.method == 'POST' && path == staffPath) {
+        expect(jsonDecode(request.body), {
+          'email': checkerEmail,
+          'role': 'checkin_staff',
+        });
+        mutations.add('add');
+        team.add(checker);
+        return http.Response(jsonEncode(checker), 201);
+      }
+      if (request.method == 'DELETE' && path == '$staffPath/$checkerId') {
+        mutations.add('remove');
+        team.remove(checker);
+        return http.Response('', 204);
+      }
+      if (request.method == 'GET') {
+        if (path == staffPath) return http.Response(jsonEncode(team), 200);
+        if (path.endsWith('/events/mine')) {
+          return http.Response(jsonEncode([event]), 200);
+        }
+        if (path.endsWith('/ticket-types')) return http.Response('[]', 200);
+      }
+      return http.Response('{"detail":"Unexpected test request"}', 404);
+    });
+    ApiClient.instance = ApiClient(
+      transport: transport,
+      storage: _Tokens(),
+      baseUrl: 'https://fixture.invalid/api/v1',
+    );
+    final user = CurrentUser(
+      id: owner['user_id']!,
+      email: owner['email']!,
+      fullName: owner['full_name']!,
+      createdAt: DateTime(2026),
+      isEmailVerified: true,
+      isPlatformAdmin: false,
+      preferredLanguage: 'en',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OrganizersTab(user: user, onRefresh: () async => user),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Door team event'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Event team'));
+    await tester.pumpAndSettle();
+
+    final emailField = find.byKey(const ValueKey('event-staff-email'));
+    final submit = find.byKey(const ValueKey('event-staff-add-submit'));
+    await tester.ensureVisible(emailField);
+    await tester.enterText(emailField, checkerEmail);
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(mutations, ['add']);
+    await tester.scrollUntilVisible(
+      find.text('Door Checker'),
+      200,
+      scrollable: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Door Checker'), findsOneWidget);
+    expect(
+      find.byKey(ValueKey('event-staff-remove-${owner['user_id']}')),
+      findsNothing,
+    );
+
+    final remove = find.byKey(const ValueKey('event-staff-remove-$checkerId'));
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(mutations, ['add']);
+    await tester.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await tester.pumpAndSettle();
+    expect(mutations, ['add', 'remove']);
+    expect(find.text('Door Checker'), findsNothing);
+  });
+
+  testWidgets('check-in assignments refresh on returning to the tab', (
+    tester,
+  ) async {
+    const eventId = '287ba5f0-41da-45f8-8b87-7d22e9983d23';
+    var assigned = false;
+    var assignmentRequests = 0;
+    transport = MockClient((request) async {
+      final isCheckinRequest =
+          request.url.path.endsWith('/events/mine') &&
+          request.url.queryParameters['role'] == 'checkin_staff';
+      if (isCheckinRequest) assignmentRequests++;
+      final payload = isCheckinRequest && assigned
+          ? [
+              {
+                'id': eventId,
+                'title': 'New door assignment',
+                'status': 'published',
+                'my_role': 'checkin_staff',
+              },
+            ]
+          : [];
+      return http.Response(jsonEncode(payload), 200);
+    });
+    ApiClient.instance = ApiClient(
+      transport: transport,
+      storage: _Tokens(),
+      baseUrl: 'https://fixture.invalid/api/v1',
+    );
+    final user = CurrentUser(
+      id: 'user',
+      email: 'door@example.com',
+      fullName: 'Door staff',
+      createdAt: DateTime(2026),
+      isEmailVerified: true,
+      isPlatformAdmin: false,
+      preferredLanguage: 'en',
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Homepage(accessToken: 'legacy', currentUser: user),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(assignmentRequests, 0);
+    final navigation = find.byType(BottomNavigationBar);
+    await tester.tap(
+      find.descendant(of: navigation, matching: find.text('Check-in')),
+    );
+    await tester.pumpAndSettle();
+    expect(assignmentRequests, 1);
+    expect(find.text('No assigned events'), findsOneWidget);
+
+    await tester.tap(
+      find.descendant(of: navigation, matching: find.text('Profile')),
+    );
+    await tester.pumpAndSettle();
+    assigned = true;
+    await tester.tap(
+      find.descendant(of: navigation, matching: find.text('Check-in')),
+    );
+    await tester.pumpAndSettle();
+    expect(assignmentRequests, 2);
+    expect(find.text('New door assignment'), findsOneWidget);
+  });
 
   testWidgets('ticket details render the exact backend QR payload', (
     tester,

@@ -45,9 +45,10 @@ String _status(BuildContext context, String status) =>
     });
 
 class CheckinPage extends StatefulWidget {
-  const CheckinPage({super.key, this.service});
+  const CheckinPage({super.key, this.service, this.active = true});
 
   final CheckinService? service;
+  final bool active;
 
   @override
   State<CheckinPage> createState() => _CheckinPageState();
@@ -56,23 +57,31 @@ class CheckinPage extends StatefulWidget {
 class _CheckinPageState extends State<CheckinPage> {
   late final CheckinService _service = widget.service ?? CheckinService();
   List<Map<String, dynamic>> _events = [];
-  bool _loading = true;
+  bool _loading = false;
   String? _error;
+  int _loadRevision = 0;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_load());
+    if (widget.active) unawaited(_load());
+  }
+
+  @override
+  void didUpdateWidget(covariant CheckinPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) unawaited(_load());
   }
 
   Future<void> _load() async {
+    final revision = ++_loadRevision;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final events = await _service.assignedEvents();
-      if (!mounted) return;
+      if (!mounted || revision != _loadRevision) return;
       setState(
         () => _events = events
             .where(
@@ -85,9 +94,13 @@ class _CheckinPageState extends State<CheckinPage> {
             .toList(),
       );
     } catch (error) {
-      if (mounted) setState(() => _error = _failure(context, error));
+      if (mounted && revision == _loadRevision) {
+        setState(() => _error = _failure(context, error));
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && revision == _loadRevision) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -108,6 +121,7 @@ class _CheckinPageState extends State<CheckinPage> {
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(20),
           children: [
             Text(
@@ -160,12 +174,16 @@ class _CheckinPageState extends State<CheckinPage> {
                     ),
                   ),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          _CheckinEventPage(event: event, service: _service),
-                    ),
-                  ),
+                  onTap: _loading || _error != null
+                      ? null
+                      : () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => _CheckinEventPage(
+                              event: event,
+                              service: _service,
+                            ),
+                          ),
+                        ),
                 ),
               ),
           ],

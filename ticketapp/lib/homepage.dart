@@ -4,6 +4,8 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'api_client.dart';
 import 'app_locale.dart';
 import 'checkin_page.dart';
+import 'event_staff_labels.dart';
+import 'event_staff_page.dart';
 import 'mobile_labels.dart';
 import 'mobile_operations_service.dart';
 import 'mobile_support_page.dart';
@@ -259,7 +261,7 @@ class _HomepageState extends State<Homepage> {
       EventsTab(accessToken: widget.accessToken),
       TicketsTab(key: _ticketsKey, accessToken: widget.accessToken),
       OrganizersTab(user: _user, onRefresh: _refreshUser),
-      const CheckinPage(),
+      CheckinPage(active: selectedIndex == 3),
       ProfileTab(user: _user, onRefresh: _refreshUser),
     ];
 
@@ -1611,6 +1613,28 @@ class _MobileManagedEventPageState extends State<MobileManagedEventPage> {
                     ),
                 ],
               ),
+            if (_canManage) ...[
+              const SizedBox(height: 16),
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.group_outlined),
+                  title: Text(staffLabel(context, 'Event team')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _busy
+                      ? null
+                      : () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) => EventStaffPage(
+                              eventId: _id,
+                              eventTitle: _event['title']?.toString() ?? '',
+                              role: _event['my_role']?.toString(),
+                              isPlatformAdmin: widget.isAdmin,
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+            ],
             const SizedBox(height: 24),
             Row(
               children: [

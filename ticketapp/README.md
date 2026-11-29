@@ -8,6 +8,7 @@ Flutter client for the BiletFlow API. The project targets Android and iOS; Flutt
 - Account name and language updates, verification email requests and verification-token confirmation, and password-reset email requests.
 - Public event browsing, ticket types, order creation, the backend's simulated checkout, purchased tickets, and QR rendering from the exact server payload.
 - Organizer profile creation, managed events, event creation/editing, lifecycle actions, duplication, and ticket-type creation.
+- Event team management under **Organizers → event → Event team**. Add an existing account by email as a QR checker or support staff member. Event owners can also assign managers. Managers can add and remove QR checkers and support staff. The Check-in tab refreshes assignments when opened.
 - Assigned check-in events, online camera scanning, exact QR-text entry, verify-only lookup, manual attendee search/admission, canonical admission results, registration/check-in counts, and server history.
 - Check-in reversal with a reason and backend permission enforcement. Check-in staff can reverse their own recent admissions; managers and owners have wider access.
 - Support cases with event/order/ticket context, categories, message threads, staff assignment/status controls, and escalation when permitted by the backend.
@@ -52,7 +53,7 @@ The Android APK is produced at build/app/outputs/flutter-apk/app-release.apk. Th
 
 ## Presentation walkthrough
 
-1. Use the web organizer tools to create/publish an event, add a ticket type, and assign a check-in staff account. Ensure accounts are verified where the backend requires it.
+1. Use the organizer tools to create/publish an event and add a ticket type. In the mobile app, open the event's **Event team** and add a registered account as a **QR checker**. Ensure accounts are verified where the backend requires it.
 2. Register an attendee for that event. Open the attendee's ticket QR on a separate screen or printout. The app uses the backend's simulated payment flow; it does not charge a real card.
 3. Sign in to the mobile app as the assigned staff member and open Check-in. Confirm that the assigned event appears.
 4. Open the event and show registered/checked-in counts. Scan the QR or paste its exact BFT1 text. Confirm that the server reports admission and increments the checked-in count once.
